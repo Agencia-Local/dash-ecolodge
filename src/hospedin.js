@@ -104,7 +104,10 @@ function nightsInPeriodCents(unit, periodStart, periodEnd) {
   const co = new Date(unit.check_out);
   const nights = (co - ci) / 86_400_000;
   if (!Number.isFinite(nights) || nights <= 0) return 0;
-  const perNightCents = (unit.total_daily_cents || 0) / nights;
+  // report_total_daily is the field Hospedin's own dashboard uses for revenue
+  // (its own staff-set adjustments, e.g. zeroing out courtesy stays, show up only here)
+  const reportCents = unit.report_total_daily ?? unit.total_daily_cents ?? 0;
+  const perNightCents = reportCents / nights;
   let sum = 0;
   for (let i = 0; i < nights; i++) {
     const nightDate = new Date(ci.getTime() + i * 86_400_000);
