@@ -91,6 +91,28 @@ async function bookingsOnDay(dateStr) {
   });
 }
 
+async function bookingsOverlappingStay(fromStr, toStr) {
+  return fetchAllPages('/api/v3/bookings', {
+    'page[size]': '100',
+    'filter[check_in][lte]': toStr,
+    'filter[check_out][gte]': fromStr,
+  });
+}
+
+function nightsInPeriodCents(unit, periodStart, periodEnd) {
+  const ci = new Date(unit.check_in);
+  const co = new Date(unit.check_out);
+  const nights = (co - ci) / 86_400_000;
+  if (!Number.isFinite(nights) || nights <= 0) return 0;
+  const perNightCents = (unit.total_daily_cents || 0) / nights;
+  let sum = 0;
+  for (let i = 0; i < nights; i++) {
+    const nightDate = new Date(ci.getTime() + i * 86_400_000);
+    if (nightDate >= periodStart && nightDate < periodEnd) sum += perNightCents;
+  }
+  return sum;
+}
+
 async function listSaleChannels() {
   const data = await fetchAllPages('/api/v3/channels', { 'page[size]': '100' });
   return new Map(data.map((c) => [c.id, c.attributes.name]));
@@ -173,10 +195,22 @@ async function mapWithConcurrency(items, limit, fn) {
 
 async function getReservasResumo(fromStr, toStr) {
   const days = [...eachDay(fromStr, toStr)];
-  const [channelNameById, perDayBookings] = await Promise.all([
+  const [channelNameById, perDayBookings, overlappingStayBookings] = await Promise.all([
     listSaleChannels(),
     mapWithConcurrency(days, 5, bookingsOnDay),
+    bookingsOverlappingStay(fromStr, toStr),
   ]);
+
+  const periodStart = new Date(`${fromStr}T00:00:00-03:00`);
+  const periodEnd = new Date(new Date(`${toStr}T00:00:00-03:00`).getTime() + 86_400_000);
+
+  let receitaCents = 0;
+  for (const booking of overlappingStayBookings) {
+    if (!STATUSES_CONTADOS.includes(bookingStatus(booking))) continue;
+    for (const unit of booking.attributes.units || []) {
+      receitaCents += nightsInPeriodCents(unit, periodStart, periodEnd);
+    }
+  }
 
   const porDia = [];
   const porCanalMap = new Map();
@@ -268,6 +302,7 @@ async function getReservasResumo(fromStr, toStr) {
     totalCancelados,
     totalDiarias,
     totalDiariasReais: totalDiariasCents / 100,
+    receitaReais: Math.round(receitaCents) / 100,
     porDia,
     porCanal: toSortedList(porCanalMap),
     porOrigem: toSortedList(porOrigemMap),

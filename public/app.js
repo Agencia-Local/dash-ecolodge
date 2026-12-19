@@ -8,6 +8,8 @@ const totalCanceladosEl = document.getElementById('totalCancelados');
 const canceladosSubEl = document.getElementById('canceladosSub');
 const totalDiariasReaisEl = document.getElementById('totalDiariasReais');
 const diariasSubEl = document.getElementById('diariasSub');
+const totalReceitaReaisEl = document.getElementById('totalReceitaReais');
+const receitaSubEl = document.getElementById('receitaSub');
 const chartEl = document.getElementById('lineChart');
 const chartWrapEl = chartEl.closest('.chart-wrap');
 const tooltipEl = document.getElementById('chartTooltip');
@@ -63,6 +65,7 @@ async function load(params) {
   periodoEl.textContent = 'Carregando…';
   totalCanceladosEl.textContent = '…';
   totalDiariasReaisEl.textContent = '…';
+  totalReceitaReaisEl.textContent = '…';
   clearNode(canalListEl);
   clearNode(regiaoListEl);
   clearNode(origemListEl);
@@ -87,16 +90,23 @@ async function load(params) {
 
 function renderResumo(data) {
   lastData = data;
-  totalEl.textContent = data.total;
-  periodoEl.textContent = formatPeriodo(data.from, data.to);
-
   const tentativas = data.total + data.totalCancelados;
+
+  totalEl.textContent = data.total;
+  periodoEl.textContent =
+    tentativas > 0
+      ? `${formatPeriodo(data.from, data.to)} — ${tentativas} solicitação(ões) no período (${data.totalCancelados} cancelada(s))`
+      : formatPeriodo(data.from, data.to);
+
   totalCanceladosEl.textContent = data.totalCancelados;
   canceladosSubEl.textContent =
-    tentativas > 0 ? `${Math.round((data.totalCancelados / tentativas) * 100)}% das tentativas no período` : 'Sem reservas no período';
+    tentativas > 0 ? `${Math.round((data.totalCancelados / tentativas) * 100)}% de ${tentativas} solicitações no período` : 'Sem reservas no período';
 
   totalDiariasReaisEl.textContent = formatCurrency(data.totalDiariasReais);
-  diariasSubEl.textContent = `${formatNights(data.totalDiarias)} vendida(s) no período`;
+  diariasSubEl.textContent = `${formatNights(data.totalDiarias)} — valor contratado nas reservas feitas no período`;
+
+  totalReceitaReaisEl.textContent = formatCurrency(data.receitaReais);
+  receitaSubEl.textContent = 'Diárias ocupadas dentro do período (mesmo critério do Hospedin)';
 
   renderChart(data.porDia);
   renderBarList(canalListEl, data.porCanal, 'Nenhuma reserva com canal registrado no período.');
