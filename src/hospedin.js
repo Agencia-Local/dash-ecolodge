@@ -91,25 +91,16 @@ async function bookingsOnDay(dateStr) {
   });
 }
 
-async function bookingsOverlappingStay(fromStr, toStr) {
-  return fetchAllPages('/api/v3/bookings', {
-    'page[size]': '100',
-    'filter[check_in][lte]': toStr,
-    'filter[check_out][gte]': fromStr,
+async function getReceitaReais(fromStr, toStr) {
+  // Same report Hospedin's own "Receitas" indicator reads from: it covers every
+  // revenue category (hospedagem, pacotes, refeições, mini bar, danos...), not
+  // just room charges, which is why reconstructing it from bookings fell short.
+  const rows = await fetchAllPages('/api/v3/reports/revenue', {
+    start_date: fromStr,
+    end_date: toStr,
   });
-}
-
-function unitRevenueInPeriod(unit, periodStart, periodEnd) {
-  const ci = new Date(unit.check_in);
-  const co = new Date(unit.check_out);
-  // Only counts stays fully contained in the period (no proration across the
-  // boundary). A stay crossing into the next period contributes nothing here,
-  // so this is a conservative lower bound - it should never exceed Hospedin's
-  // own number, unlike splitting a booking's value night-by-night across months.
-  if (!(ci >= periodStart && co <= periodEnd)) return 0;
-  // report_total_daily is the field Hospedin's own dashboard uses for revenue
-  // (its own staff-set adjustments, e.g. zeroing out courtesy stays, show up only here)
-  return unit.report_total_daily ?? unit.total_daily_cents ?? 0;
+  const cents = rows.reduce((sum, row) => sum + (row.attributes.receipt_cents || 0), 0);
+  return cents / 100;
 }
 
 async function listSaleChannels() {
@@ -194,22 +185,11 @@ async function mapWithConcurrency(items, limit, fn) {
 
 async function getReservasResumo(fromStr, toStr) {
   const days = [...eachDay(fromStr, toStr)];
-  const [channelNameById, perDayBookings, overlappingStayBookings] = await Promise.all([
+  const [channelNameById, perDayBookings, receitaReais] = await Promise.all([
     listSaleChannels(),
     mapWithConcurrency(days, 5, bookingsOnDay),
-    bookingsOverlappingStay(fromStr, toStr),
+    getReceitaReais(fromStr, toStr),
   ]);
-
-  const periodStart = new Date(`${fromStr}T00:00:00-03:00`);
-  const periodEnd = new Date(new Date(`${toStr}T00:00:00-03:00`).getTime() + 86_400_000);
-
-  let receitaCents = 0;
-  for (const booking of overlappingStayBookings) {
-    if (!STATUSES_CONTADOS.includes(bookingStatus(booking))) continue;
-    for (const unit of booking.attributes.units || []) {
-      receitaCents += unitRevenueInPeriod(unit, periodStart, periodEnd);
-    }
-  }
 
   const porDia = [];
   const porCanalMap = new Map();
@@ -301,7 +281,7 @@ async function getReservasResumo(fromStr, toStr) {
     totalCancelados,
     totalDiarias,
     totalDiariasReais: totalDiariasCents / 100,
-    receitaReais: Math.round(receitaCents) / 100,
+    receitaReais,
     porDia,
     porCanal: toSortedList(porCanalMap),
     porOrigem: toSortedList(porOrigemMap),
