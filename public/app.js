@@ -106,7 +106,7 @@ function renderResumo(data) {
   diariasSubEl.textContent = `${formatNights(data.totalDiarias)} — valor contratado nas reservas feitas no período`;
 
   totalReceitaReaisEl.textContent = formatCurrency(data.receitaReais);
-  receitaSubEl.textContent = 'Diárias ocupadas dentro do período (mesmo critério do Hospedin)';
+  receitaSubEl.textContent = 'Estadias totalmente concluídas dentro do período (pode ficar abaixo do Hospedin por estadias que cruzam a virada do período)';
 
   renderChart(data.porDia);
   renderBarList(canalListEl, data.porCanal, 'Nenhuma reserva com canal registrado no período.');

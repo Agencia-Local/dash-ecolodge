@@ -99,21 +99,17 @@ async function bookingsOverlappingStay(fromStr, toStr) {
   });
 }
 
-function nightsInPeriodCents(unit, periodStart, periodEnd) {
+function unitRevenueInPeriod(unit, periodStart, periodEnd) {
   const ci = new Date(unit.check_in);
   const co = new Date(unit.check_out);
-  const nights = (co - ci) / 86_400_000;
-  if (!Number.isFinite(nights) || nights <= 0) return 0;
+  // Only counts stays fully contained in the period (no proration across the
+  // boundary). A stay crossing into the next period contributes nothing here,
+  // so this is a conservative lower bound - it should never exceed Hospedin's
+  // own number, unlike splitting a booking's value night-by-night across months.
+  if (!(ci >= periodStart && co <= periodEnd)) return 0;
   // report_total_daily is the field Hospedin's own dashboard uses for revenue
   // (its own staff-set adjustments, e.g. zeroing out courtesy stays, show up only here)
-  const reportCents = unit.report_total_daily ?? unit.total_daily_cents ?? 0;
-  const perNightCents = reportCents / nights;
-  let sum = 0;
-  for (let i = 0; i < nights; i++) {
-    const nightDate = new Date(ci.getTime() + i * 86_400_000);
-    if (nightDate >= periodStart && nightDate < periodEnd) sum += perNightCents;
-  }
-  return sum;
+  return unit.report_total_daily ?? unit.total_daily_cents ?? 0;
 }
 
 async function listSaleChannels() {
@@ -211,7 +207,7 @@ async function getReservasResumo(fromStr, toStr) {
   for (const booking of overlappingStayBookings) {
     if (!STATUSES_CONTADOS.includes(bookingStatus(booking))) continue;
     for (const unit of booking.attributes.units || []) {
-      receitaCents += nightsInPeriodCents(unit, periodStart, periodEnd);
+      receitaCents += unitRevenueInPeriod(unit, periodStart, periodEnd);
     }
   }
 
